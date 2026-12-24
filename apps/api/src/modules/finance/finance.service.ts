@@ -634,11 +634,13 @@ export class FinanceService {
       });
   }
 
-  async getSummary(companyId: string) {
+  /** Com `propertyIds`, soma só as contas de caixa desses imóveis (filtro do dashboard). */
+  async getSummary(companyId: string, propertyIds?: string[]) {
+    const scope = propertyIds ? { propertyId: { in: propertyIds } } : {};
     const [accounts, transactions] = await Promise.all([
-      this.prisma.financeAccount.findMany({ where: { companyId }, select: { saldoInicial: true } }),
+      this.prisma.financeAccount.findMany({ where: { companyId, ...scope }, select: { saldoInicial: true } }),
       this.prisma.transaction.findMany({
-        where: { financeAccount: { companyId }, status: "REALIZADO" },
+        where: { financeAccount: { companyId, ...scope }, status: "REALIZADO" },
         select: { amount: true, date: true, category: { select: { type: true } } },
       }),
     ]);

@@ -39,6 +39,8 @@ export const createReportSchema = z
     type: z.enum(REPORT_TYPES),
     format: z.enum(REPORT_FORMATS),
     propertyId: z.string().uuid().optional(),
+    /** Resumo do portfólio: restringe a carteira a estes imóveis (vazio = carteira toda). */
+    propertyIds: z.array(z.string().uuid()).max(200).optional(),
     /** Relatório para Investidor: obrigatório. */
     investorId: z.string().uuid().optional(),
     /** Período (inclusive) — Relatório para Investidor e Extrato. */

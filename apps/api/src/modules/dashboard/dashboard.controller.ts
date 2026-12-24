@@ -27,6 +27,6 @@ export class DashboardController {
     @CurrentUser() user: AuthenticatedUser,
     @Query(new ZodValidationPipe(portfolioQuerySchema)) query: PortfolioQueryInput,
   ) {
-    return this.dashboardService.getPortfolio(user.companyId, query.month);
+    return this.dashboardService.getPortfolio(user.companyId, query.month, new Date(), query.imovelIds);
   }
 }

@@ -75,11 +75,16 @@ function CashLine({ label, value, tone }: { label: string; value: string; tone?:
 /** Caixa: saldo, receitas e despesas do mês escolhido, aportes e saídas previstas (âmbar). */
 export function CashCard({ data, monthLabel }: { data: PortfolioDashboardDto; monthLabel: string }) {
   const { caixa } = data;
+  const selecionados = data.filtro.imoveisSelecionados;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Caixa</CardTitle>
-        <CardDescription>Empresa inteira (todas as contas) · {monthLabel}.</CardDescription>
+        <CardTitle>
+          {selecionados > 0 ? `Caixa · ${selecionados} ${selecionados === 1 ? "imóvel selecionado" : "imóveis selecionados"}` : "Caixa"}
+        </CardTitle>
+        <CardDescription>
+          {selecionados > 0 ? "Só as contas de caixa dos imóveis selecionados" : "Empresa inteira (todas as contas)"} · {monthLabel}.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col divide-y divide-border">
         <div className="pb-3">

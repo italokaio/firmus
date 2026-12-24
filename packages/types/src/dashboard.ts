@@ -2,12 +2,27 @@ import { z } from "zod";
 import type { Priority, PostAcquisitionStage } from "./properties";
 import type { OriginTotalDto } from "./finance";
 
-/** Mês do dashboard no formato AAAA-MM (padrão: mês atual). */
+/**
+ * Imóveis escolhidos no filtro: aceita `imovelIds=a,b`, `imovelIds=a&imovelIds=b` e `imovelIds[]=a`.
+ * Vazio ou ausente = carteira toda.
+ */
+export const imovelIdsSchema = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null || value === "") return undefined;
+    const list = Array.isArray(value) ? value : [value];
+    const ids = list.flatMap((item) => String(item).split(",")).map((id) => id.trim()).filter(Boolean);
+    return ids.length ? [...new Set(ids)] : undefined;
+  },
+  z.array(z.string().uuid("Imóvel inválido no filtro")).max(200).optional(),
+);
+
+/** Mês do dashboard no formato AAAA-MM (padrão: mês atual) e filtro opcional de imóveis. */
 export const portfolioQuerySchema = z.object({
   month: z
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Informe o mês no formato AAAA-MM")
     .optional(),
+  imovelIds: imovelIdsSchema,
 });
 export type PortfolioQueryInput = z.infer<typeof portfolioQuerySchema>;
 
@@ -81,6 +96,8 @@ export interface PortfolioAlertDto {
 
 export interface PortfolioDashboardDto {
   month: string;
+  /** Filtro de imóveis aplicado (0 = carteira toda) e os adquiridos que podem ser escolhidos. */
+  filtro: { imoveisSelecionados: number; imoveisDisponiveis: Array<{ id: string; origem: string }> };
   counts: {
     cadastrados: number;
     emAnalise: number;

@@ -19,11 +19,20 @@ export class DashboardService {
    * deve virar resultado. Os cálculos ficam em `portfolio-metrics.ts` (funções puras e testadas);
    * aqui só se buscam os dados.
    */
-  async getPortfolio(companyId: string, month?: string, now = new Date()): Promise<PortfolioDashboardDto> {
-    const [properties, transactions, summary, aportes, legalCases, legalEvents, tasks, receivables, percentualCaixa] =
+  async getPortfolio(
+    companyId: string,
+    month?: string,
+    now = new Date(),
+    imovelIds?: string[],
+  ): Promise<PortfolioDashboardDto> {
+    // Filtro de imóveis: aplicado aqui, na busca, para valer em todos os blocos. Sem lista = carteira toda.
+    const filtered = !!imovelIds?.length;
+    const propertyScope = filtered ? { id: { in: imovelIds } } : {};
+    const accountScope = filtered ? { propertyId: { in: imovelIds } } : {};
+    const [properties, transactions, summary, aportes, legalCases, legalEvents, tasks, receivables, percentualCaixa, disponiveis] =
       await Promise.all([
         this.prisma.property.findMany({
-          where: { companyId },
+          where: { companyId, ...propertyScope },
           select: {
             id: true,
             origem: true,
@@ -36,7 +45,7 @@ export class DashboardService {
           },
         }),
         this.prisma.transaction.findMany({
-          where: { financeAccount: { companyId }, status: { not: "CANCELADO" } },
+          where: { financeAccount: { companyId, ...accountScope }, status: { not: "CANCELADO" } },
           select: {
             amount: true,
             status: true,
@@ -48,21 +57,21 @@ export class DashboardService {
             financeAccount: { select: { propertyId: true } },
           },
         }),
-        this.financeService.getSummary(companyId),
+        this.financeService.getSummary(companyId, filtered ? imovelIds : undefined),
         this.prisma.propertyInvestor.aggregate({
-          where: { property: { companyId } },
+          where: { property: { companyId, ...propertyScope } },
           _sum: { valorAporte: true },
         }),
         this.prisma.legalCase.findMany({
-          where: { status: "AGUARDANDO_PAGAMENTO", property: { companyId, status: "ADQUIRIDA" } },
+          where: { status: "AGUARDANDO_PAGAMENTO", property: { companyId, status: "ADQUIRIDA", ...propertyScope } },
           select: { propertyId: true },
         }),
         this.prisma.legalCaseEvent.findMany({
-          where: { status: "PENDENTE", legalCase: { property: { companyId } } },
+          where: { status: "PENDENTE", legalCase: { property: { companyId, ...propertyScope } } },
           select: { dueDate: true, legalCase: { select: { propertyId: true } } },
         }),
         this.prisma.renovationTask.findMany({
-          where: { property: { companyId } },
+          where: { property: { companyId, ...propertyScope } },
           select: {
             propertyId: true,
             dueDate: true,
@@ -73,10 +82,15 @@ export class DashboardService {
           },
         }),
         this.prisma.receivable.findMany({
-          where: { status: "PENDENTE", sale: { property: { companyId } } },
+          where: { status: "PENDENTE", sale: { property: { companyId, ...propertyScope } } },
           select: { dataVencimento: true, sale: { select: { propertyId: true } } },
         }),
         this.financialParams.getPercentualCaixa(companyId),
+        this.prisma.property.findMany({
+          where: { companyId, status: "ADQUIRIDA" },
+          select: { id: true, origem: true },
+          orderBy: { origem: "asc" },
+        }),
       ]);
 
     const metricProperties: MetricProperty[] = properties.map((p) => ({
@@ -142,7 +156,10 @@ export class DashboardService {
         )
         .map((tx) => ({ propertyId: tx.propertyId! })),
       previstosVencidos: metricTransactions.filter((tx) => tx.status === "PREVISTO" && tx.date < today).length,
+      garantidoNegativo: dto.adquiridos.filter((row) => row.resultadoGarantido !== null && Number(row.resultadoGarantido) < 0),
     });
+
+    dto.filtro = { imoveisSelecionados: filtered ? properties.length : 0, imoveisDisponiveis: disponiveis };
 
     return dto;
   }

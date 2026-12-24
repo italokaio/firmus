@@ -1,10 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { FileText, Home, Loader2, Percent, Scale, Wallet } from "lucide-react";
+import { FileText, Home, Loader2, Percent, Scale, ShieldCheck, Wallet } from "lucide-react";
 import { PERMISSIONS, type PortfolioDashboardDto, type ReportDto } from "@leilao-erp/types";
 import { AcquiredTable } from "@/components/dashboard/acquired-table";
+import { PortfolioGuaranteed } from "@/components/dashboard/portfolio-guaranteed";
+import { PropertyFilter } from "@/components/dashboard/property-filter";
+import { formatPercentShort } from "@/components/finance/guaranteed-block";
 import { AlertsCard, CapitalOriginCard, CashCard, FunnelCard } from "@/components/dashboard/portfolio-sections";
 import { ProjectionWaterfall } from "@/components/dashboard/projection-waterfall";
 import { Button } from "@/components/ui/button";
@@ -26,19 +30,60 @@ function monthLabel(month: string): string {
   });
 }
 
+// useSearchParams exige Suspense no build; o estado (mês e imóveis) mora na URL para poder recarregar e compartilhar.
 export default function DashboardPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <DashboardContent />
+    </React.Suspense>
+  );
+}
+
+function DashboardContent() {
   const user = useAuthStore((state) => state.user);
   const canGenerateReport = usePermission(PERMISSIONS.REPORTS_MANAGE);
-  const [month, setMonth] = React.useState(currentMonth);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const month = searchParams.get("mes") ?? currentMonth();
+  const imovelIds = React.useMemo(
+    () => (searchParams.get("imoveis") ?? "").split(",").filter(Boolean),
+    [searchParams],
+  );
+
+  /** Atualiza a URL sem empilhar histórico; valores vazios saem da query string. */
+  function updateUrl(next: { mes?: string; imoveis?: string[] }) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next.mes !== undefined) {
+      if (next.mes && next.mes !== currentMonth()) params.set("mes", next.mes);
+      else params.delete("mes");
+    }
+    if (next.imoveis !== undefined) {
+      if (next.imoveis.length) params.set("imoveis", next.imoveis.join(","));
+      else params.delete("imoveis");
+    }
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["dashboard-portfolio", month],
-    queryFn: () => apiClient.get<PortfolioDashboardDto>(`/dashboard/portfolio?month=${month}`),
+    queryKey: ["dashboard-portfolio", month, imovelIds],
+    queryFn: () =>
+      apiClient.get<PortfolioDashboardDto>(
+        `/dashboard/portfolio?month=${month}${imovelIds.length ? `&imovelIds=${imovelIds.join(",")}` : ""}`,
+      ),
     enabled: /^\d{4}-\d{2}$/.test(month),
+    placeholderData: (previous) => previous,
   });
 
   const generateReport = useMutation({
-    mutationFn: () => apiClient.post<ReportDto>("/reports", { type: "PORTFOLIO_SUMMARY", format: "PDF" }),
+    mutationFn: () =>
+      apiClient.post<ReportDto>("/reports", {
+        type: "PORTFOLIO_SUMMARY",
+        format: "PDF",
+        ...(imovelIds.length ? { propertyIds: imovelIds } : {}),
+      }),
     onSuccess: (report) => window.open(report.downloadUrl, "_blank", "noopener"),
   });
 
@@ -53,13 +98,18 @@ export default function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Olá, {user?.name?.split(" ")[0]}</h1>
           <p className="text-sm capitalize text-muted-foreground">{monthLabel(month)}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PropertyFilter
+            options={data?.filtro.imoveisDisponiveis ?? []}
+            selected={imovelIds}
+            onChange={(ids) => updateUrl({ imoveis: ids })}
+          />
           <Input
             type="month"
             aria-label="Mês de referência"
             className="w-44"
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
+            onChange={(e) => updateUrl({ mes: e.target.value })}
           />
           {canGenerateReport && (
             <Button variant="outline" disabled={generateReport.isPending} onClick={() => generateReport.mutate()}>
@@ -77,7 +127,7 @@ export default function DashboardPage() {
       )}
       {isError && <p className="text-sm text-negative">Não foi possível carregar o dashboard.</p>}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <KpiCard
           label="Imóveis adquiridos"
           value={loading ? dash : String(data.counts.adquiridos)}
@@ -104,12 +154,22 @@ export default function DashboardPage() {
         />
         <KpiCard
           highlight
+          label="Resultado garantido"
+          value={loading ? dash : formatCurrency(carteira.resultadoGarantido)}
+          subtitle={
+            loading
+              ? undefined
+              : `Margem ${carteira.margemGarantidaPercentual ? formatPercent(carteira.margemGarantidaPercentual) : "—"} · ROI ${carteira.roiGarantidoPercentual ? formatPercent(carteira.roiGarantidoPercentual) : "—"}`
+          }
+          icon={ShieldCheck}
+        />
+        <KpiCard
           label="Resultado projetado"
           value={loading ? dash : formatCurrency(carteira.resultadoProjetado)}
           subtitle={
             loading
               ? undefined
-              : `Margem ${carteira.margemPercentual ? formatPercent(carteira.margemPercentual) : "—"} · ROI ${carteira.roiPercentual ? formatPercent(carteira.roiPercentual) : "—"}`
+              : `com os ${formatPercentShort(Math.round((100 - Number(carteira.percentualFinanciadoCaixa)) * 100) / 100)} do cliente · Margem ${carteira.margemPercentual ? formatPercent(carteira.margemPercentual) : "—"} · ROI ${carteira.roiPercentual ? formatPercent(carteira.roiPercentual) : "—"}`
           }
           icon={Percent}
         />
@@ -123,11 +183,13 @@ export default function DashboardPage() {
             <CardHeader>
               <CardTitle>Projeção de resultado</CardTitle>
               <CardDescription>
-                Avaliação Caixa − custo incorrido − custos até a venda. Considera só adquiridos com avaliação
+                Parte Caixa − custo incorrido − custos até a venda = resultado garantido; somando a parte do cliente, o resultado
+                projetado. Considera só adquiridos com avaliação
                 {carteira.imoveisSemAvaliacao > 0 ? ` (${carteira.imoveisSemAvaliacao} fora por não ter avaliação)` : ""}.
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <PortfolioGuaranteed carteira={carteira} />
               <ProjectionWaterfall carteira={carteira} />
               {Number(carteira.custosAteVenda) === 0 && (
                 <p className="mt-2 text-xs text-muted-foreground">

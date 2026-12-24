@@ -14,7 +14,18 @@ import { PriorityBadge } from "@/components/properties/status-badges";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatPercent } from "@/lib/format";
 
-type SortKey = "origem" | "etapa" | "diasEmCarteira" | "custoIncorrido" | "avaliacao" | "resultadoProjetado" | "margemPercentual";
+type SortKey =
+  | "origem"
+  | "etapa"
+  | "diasEmCarteira"
+  | "custoIncorrido"
+  | "avaliacao"
+  | "parteCaixa"
+  | "parteCliente"
+  | "resultadoGarantido"
+  | "margemGarantidaPercentual"
+  | "resultadoProjetado"
+  | "margemPercentual";
 
 const COLUMNS: Array<{ key: SortKey; label: string; numeric?: boolean }> = [
   { key: "origem", label: "Imóvel" },
@@ -22,6 +33,10 @@ const COLUMNS: Array<{ key: SortKey; label: string; numeric?: boolean }> = [
   { key: "diasEmCarteira", label: "Dias em carteira", numeric: true },
   { key: "custoIncorrido", label: "Custo incorrido", numeric: true },
   { key: "avaliacao", label: "Avaliação Caixa", numeric: true },
+  { key: "parteCaixa", label: "Parte Caixa", numeric: true },
+  { key: "parteCliente", label: "Parte cliente", numeric: true },
+  { key: "resultadoGarantido", label: "Resultado garantido", numeric: true },
+  { key: "margemGarantidaPercentual", label: "Margem garantida", numeric: true },
   { key: "resultadoProjetado", label: "Resultado projetado", numeric: true },
   { key: "margemPercentual", label: "Margem", numeric: true },
 ];
@@ -75,7 +90,7 @@ export function AcquiredTable({ rows }: { rows: PortfolioAcquiredRowDto[] }) {
           <p className="text-sm text-muted-foreground">Nenhum imóvel adquirido ainda.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
+            <table className="w-full min-w-[1180px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   {COLUMNS.map((column) => {
@@ -116,6 +131,21 @@ export function AcquiredTable({ rows }: { rows: PortfolioAcquiredRowDto[] }) {
                     <td className="px-3 py-3 text-right">{formatCurrency(row.custoIncorrido)}</td>
                     <td className="px-3 py-3 text-right">
                       {row.semAvaliacao ? <StatusPill tone="info">Sem avaliação</StatusPill> : formatCurrency(row.avaliacao)}
+                    </td>
+                    <td className="px-3 py-3 text-right">{row.parteCaixa === null ? "—" : formatCurrency(row.parteCaixa)}</td>
+                    <td className="px-3 py-3 text-right text-forecast-text">
+                      {row.parteCliente === null ? "—" : formatCurrency(row.parteCliente)}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-3 py-3 text-right font-medium",
+                        row.resultadoGarantido !== null && Number(row.resultadoGarantido) < 0 && "text-negative",
+                      )}
+                    >
+                      {row.resultadoGarantido === null ? "—" : formatCurrency(row.resultadoGarantido)}
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      {row.margemGarantidaPercentual === null ? "—" : formatPercent(row.margemGarantidaPercentual)}
                     </td>
                     <td
                       className={cn(

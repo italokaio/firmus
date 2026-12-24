@@ -284,6 +284,7 @@ export function computePortfolio(
 
   return {
     month,
+    filtro: { imoveisSelecionados: 0, imoveisDisponiveis: [] },
     counts: {
       cadastrados: properties.length,
       emAnalise: properties.filter((p) => EM_ANALISE_STATUSES.includes(p.status)).length,
@@ -359,6 +360,8 @@ export interface AlertInputs {
   /** Despesas realizadas dos adquiridos sem "Pago por". */
   lancamentosSemOrigem: Array<{ propertyId: string }>;
   previstosVencidos: number;
+  /** Adquiridos cujo resultado garantido é negativo (a parte Caixa não cobre o custo). */
+  garantidoNegativo?: Array<{ id: string }>;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -397,6 +400,15 @@ export function buildAlerts(input: AlertInputs): PortfolioAlertDto[] {
   add("previstos-overdue", "forecast", input.previstosVencidos, `${plural(input.previstosVencidos, "lançamento previsto com data vencida", "lançamentos previstos com data vencida")}`, []);
 
   add("legal-payment", "forecast", input.legalCasesAguardandoPagamento.length, `${plural(input.legalCasesAguardandoPagamento.length, "processo jurídico aguardando pagamento", "processos jurídicos aguardando pagamento")}`, input.legalCasesAguardandoPagamento.map((c) => c.propertyId));
+
+  const negativos = input.garantidoNegativo ?? [];
+  add(
+    "garantido-negativo",
+    "negative",
+    negativos.length,
+    `${plural(negativos.length, "imóvel com resultado garantido negativo", "imóveis com resultado garantido negativo")} (a parte Caixa não cobre o custo)`,
+    negativos.map((p) => p.id),
+  );
 
   const semAvaliacao = input.adquiridos.filter((p) => p.semAvaliacao);
   add("sem-avaliacao", "info", semAvaliacao.length, `${plural(semAvaliacao.length, "adquirido sem avaliação Caixa (fora da projeção)", "adquiridos sem avaliação Caixa (fora da projeção)")}`, semAvaliacao.map((p) => p.id));

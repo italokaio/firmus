@@ -6,7 +6,7 @@
 |---|---|---|
 | 1 | Parâmetro e cálculo no backend | **Publicada em 23/12/2026** |
 | 2 | Aba Financeiro do imóvel | **Publicada em 23/12/2026** (aguardando conferência visual do usuário) |
-| 3 | Dashboard (garantido + filtro de imóveis) | Não iniciada |
+| 3 | Dashboard (garantido + filtro de imóveis) | **Implementada e commitada — aguardando OK final** (NÃO publicada; sem migração) |
 | 4 | Relatórios | Não iniciada |
 
 ## Decisões
@@ -15,6 +15,8 @@
 - Parte Caixa arredondada em centavos por imóvel; a carteira soma as partes, então garantido + parte cliente = projetado exato.
 
 - Fase 2 (respostas do usuário): barra em CSS simples; cascata "Projeção de venda" mantida como está; em análise não mostra garantido (G6); 6 cards em 3 colunas (lg) e 6 (2xl).
+
+- Fase 3 (respostas do usuário): seletor lista só os adquiridos; 5 cards (lg 3 colunas, 2xl 5); barra e conta acima da cascata; "Gerar relatório" leva o filtro (`propertyIds`; cabeçalho listando os imóveis fica para a Fase 4). Com filtro só de adquiridos, funil/reprovados/cancelados refletem só a seleção (ficam em 0 fora dela).
 
 ## Pendências
 - Confirmar: mudar o percentual recalcula tudo, inclusive imóveis antigos (G7, provisório).
@@ -41,3 +43,8 @@
 
 ## Publicação das Fases 1 e 2 (23/12/2026)
 Backup `C:\dev\backups-firmus\firmus-prod-20261223-pre-garantido.dump` (pg_dump 18, 40 tabelas); `prisma migrate deploy` aplicou `20261223120000_add_company_settings_parametros_financeiros` (18 migrações; 84 lançamentos e 11 imóveis intactos; 4 vínculos de permissão ao ADMINISTRADOR); push `041476e`; API (Railway) SUCCESS com 35 permissões sincronizadas. O usuário optou por não testar localmente.
+
+## Fase 3 — o que foi feito
+- **API**: `GET /dashboard/portfolio?month=&imovelIds=a,b` (aceita vírgula, repetido ou `[]`; vazio = carteira toda). O filtro entra na busca de imóveis, lançamentos (contas de caixa dos imóveis), aportes, jurídico, reforma e recebíveis; `FinanceService.getSummary(companyId, propertyIds?)` soma só as contas escolhidas. DTO ganhou `filtro` (selecionados + lista de adquiridos para o seletor). Alerta novo `garantido-negativo`. `createReportSchema.propertyIds` e `buildPortfolioContent` filtram o Resumo do portfólio.
+- **Web**: filtro múltiplo com busca e "Limpar filtro" (`property-filter.tsx`), estado em `?mes=&imoveis=`; cards com garantido em destaque; `portfolio-guaranteed.tsx` (barra + conta) acima da cascata; tabela com Parte Caixa, Parte cliente, Resultado garantido e Margem garantida; bloco Caixa com título "Caixa · N imóveis selecionados".
+- **Testes**: 189 na API (`dashboard-filtro.spec.ts` novo). Typecheck, lint, `check:theme` e `next build` limpos. Não aberto no navegador.

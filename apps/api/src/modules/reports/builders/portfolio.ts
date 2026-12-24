@@ -12,10 +12,17 @@ import { monthName } from "./helpers";
 const pct = (value: string | null) => (value === null ? "—" : formatPercentBR(Number(value)));
 
 /** Resumo do portfólio — espelha o dashboard e termina com a lista completa de imóveis. */
-export async function buildPortfolioContent(ctx: ReportContext): Promise<ReportContent> {
+export async function buildPortfolioContent(
+  ctx: ReportContext,
+  options: { propertyIds?: string[] } = {},
+): Promise<ReportContent> {
+  const ids = options.propertyIds?.length ? options.propertyIds : undefined;
   const [data, properties] = await Promise.all([
-    ctx.dashboardService.getPortfolio(ctx.companyId, undefined, ctx.generatedAt),
-    ctx.prisma.property.findMany({ where: { companyId: ctx.companyId }, orderBy: { createdAt: "desc" } }),
+    ctx.dashboardService.getPortfolio(ctx.companyId, undefined, ctx.generatedAt, ids),
+    ctx.prisma.property.findMany({
+      where: { companyId: ctx.companyId, ...(ids ? { id: { in: ids } } : {}) },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
   const { carteira, caixa, counts } = data;
 

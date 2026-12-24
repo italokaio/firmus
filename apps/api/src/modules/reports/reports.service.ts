@@ -127,7 +127,7 @@ export class ReportsService {
   private async buildContent(ctx: ReportContext, type: ReportType, input: CreateReportInput): Promise<BuiltReport> {
     switch (type) {
       case "PORTFOLIO_SUMMARY":
-        return { content: await buildPortfolioContent(ctx) };
+        return { content: await buildPortfolioContent(ctx, { propertyIds: input.propertyIds }) };
       case "PROPERTY_DETAIL":
         return { content: await buildDossierContent(ctx, input.propertyId!) };
       case "FINANCIAL_DRE":
