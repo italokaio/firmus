@@ -23,17 +23,18 @@ export default function FinancialParametersPage() {
     queryFn: () => apiClient.get<FinancialParamsDto>("/financial-params"),
   });
 
-  const [value, setValue] = React.useState("");
+  // Rascunho só existe depois que o usuário digita; antes disso o campo mostra o valor vigente.
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const value =
+    draft ?? (data ? Number(data.percentualFinanciadoCaixa).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) : "");
   const [error, setError] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
-  React.useEffect(() => {
-    if (data) setValue(Number(data.percentualFinanciadoCaixa).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }));
-  }, [data]);
 
   const save = useMutation({
     mutationFn: (percentual: number) => apiClient.put<FinancialParamsDto>("/financial-params", { percentualFinanciadoCaixa: percentual }),
     onSuccess: () => {
       setSaved(true);
+      setDraft(null);
       // Todos os números de garantido dependem do percentual.
       void queryClient.invalidateQueries();
     },
@@ -80,7 +81,7 @@ export default function FinancialParametersPage() {
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="percentual">Percentual (0 a 100, até 2 casas)</Label>
                 <div className="flex items-center gap-2">
-                  <Input id="percentual" inputMode="decimal" className="w-32" value={value} disabled={!canEdit} onChange={(e) => setValue(e.target.value)} />
+                  <Input id="percentual" inputMode="decimal" className="w-32" value={value} disabled={!canEdit} onChange={(e) => setDraft(e.target.value)} />
                   <span className="text-sm text-muted-foreground">%</span>
                 </div>
                 {data?.padrao && <p className="text-xs text-muted-foreground">Valor padrão do sistema: ninguém alterou ainda.</p>}

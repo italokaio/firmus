@@ -5,7 +5,7 @@
 | Fase | Entrega | Status |
 |---|---|---|
 | 1 | Parâmetro e cálculo no backend | **Implementada e commitada — aguardando OK final** (migração NÃO aplicada em produção) |
-| 2 | Aba Financeiro do imóvel | Não iniciada |
+| 2 | Aba Financeiro do imóvel | **Implementada e commitada — aguardando OK final** (NÃO publicada) |
 | 3 | Dashboard (garantido + filtro de imóveis) | Não iniciada |
 | 4 | Relatórios | Não iniciada |
 
@@ -13,6 +13,8 @@
 - Plano da Fase 1 aprovado: tabela `company_settings`; permissões `parametros_financeiros:ver` e `:editar` (convenção `modulo:acao` do projeto); migração concede as duas ao ADMINISTRADOR das empresas existentes; recálculo retroativo ao mudar o percentual.
 - Garantido só para imóvel ADQUIRIDA com avaliação (carteira e aba Financeiro). Vendido, cancelado, em análise e sem avaliação ficam nulos.
 - Parte Caixa arredondada em centavos por imóvel; a carteira soma as partes, então garantido + parte cliente = projetado exato.
+
+- Fase 2 (respostas do usuário): barra em CSS simples; cascata "Projeção de venda" mantida como está; em análise não mostra garantido (G6); 6 cards em 3 colunas (lg) e 6 (2xl).
 
 ## Pendências
 - Confirmar: mudar o percentual recalcula tudo, inclusive imóveis antigos (G7, provisório).
@@ -30,3 +32,9 @@
 - **API**: módulo `financial-params` (`GET/PUT /financial-params`), histórico em `audit_logs` (`FinancialParameter`); `splitAvaliacao` e `guaranteedResult` em `portfolio-metrics.ts`; campos novos em `computePortfolio` (carteira e linhas) e em `buildStatement` (cards).
 - **Web**: `/settings/financial-parameters` + item no menu Administração.
 - **Testes**: `resultado-garantido.spec.ts` e `financial-params.service.spec.ts` (184 testes do backend passando).
+
+## Fase 2 — o que foi feito
+- `components/finance/guaranteed-block.tsx`: bloco "Garantido x depende do cliente" (barra Caixa/cliente, conta, alerta de garantido negativo, aviso de imóvel sem avaliação com link para editar).
+- `property-statement.tsx`: 6 cards para adquirido (Resultado garantido destacado; projetado com "com os X% do cliente", X = 100 − % vigente). Vendido, cancelado e em análise não mudaram.
+- Corrigido erro de lint da tela da Fase 1 (rascunho em vez de setState em efeito).
+- Só frontend; typecheck, lint e `check:theme` limpos. Não foi aberto no navegador.

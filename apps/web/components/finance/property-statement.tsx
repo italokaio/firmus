@@ -17,6 +17,7 @@ import {
   type TransactionDto,
 } from "@leilao-erp/types";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { GuaranteedBlock, clientSharePercent, formatPercentShort } from "@/components/finance/guaranteed-block";
 import { CapitalOriginCard } from "@/components/dashboard/portfolio-sections";
 import { ProjectionWaterfall } from "@/components/dashboard/projection-waterfall";
 import {
@@ -137,7 +138,7 @@ export function PropertyStatement({
       )}
 
       {/* 2. Resumo em cards — o rótulo muda conforme o momento do imóvel */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className={cn("grid gap-4 sm:grid-cols-2", mode === "ADQUIRIDO" ? "lg:grid-cols-3 2xl:grid-cols-6" : "lg:grid-cols-5")}>
         {mode === "ADQUIRIDO" && (
           <>
             <KpiCard label="Custo de aquisição" value={formatCurrency(cards.custoAquisicao)} subtitle="Aquisição realizada" />
@@ -155,9 +156,22 @@ export function PropertyStatement({
             />
             <KpiCard
               highlight
+              label="Resultado garantido"
+              value={cards.resultadoGarantido ? formatCurrency(cards.resultadoGarantido) : "—"}
+              subtitle={
+                cards.resultadoGarantido
+                  ? `Margem ${percent(cards.margemGarantidaPercentual)} · ROI ${percent(cards.roiGarantidoPercentual)}`
+                  : "Sem avaliação Caixa"
+              }
+            />
+            <KpiCard
               label="Resultado projetado"
               value={cards.resultadoProjetado ? formatCurrency(cards.resultadoProjetado) : "—"}
-              subtitle={`Margem ${percent(cards.margemPercentual)} · ROI ${percent(cards.roiPercentual)}`}
+              subtitle={
+                cards.resultadoProjetado
+                  ? `com os ${formatPercentShort(clientSharePercent(cards))} do cliente · Margem ${percent(cards.margemPercentual)} · ROI ${percent(cards.roiPercentual)}`
+                  : undefined
+              }
             />
           </>
         )}
@@ -195,6 +209,9 @@ export function PropertyStatement({
           </>
         )}
       </div>
+
+      {/* 2b. Garantido x depende do cliente (só imóvel adquirido; vendido mostra só o realizado) */}
+      {mode === "ADQUIRIDO" && <GuaranteedBlock cards={cards} propertyId={propertyId} />}
 
       {/* 3. Composição do custo */}
       <Card>
