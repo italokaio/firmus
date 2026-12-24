@@ -51,6 +51,10 @@ export const PERMISSIONS = {
 
   REPORTS_VIEW: "reports:view",
   REPORTS_MANAGE: "reports:manage",
+
+  /** Parâmetros financeiros (ex.: % da avaliação financiado pela Caixa). Editar fica só com o Administrador por padrão. */
+  PARAMETROS_FINANCEIROS_VER: "parametros_financeiros:ver",
+  PARAMETROS_FINANCEIROS_EDITAR: "parametros_financeiros:editar",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -90,6 +94,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<DefaultRoleName, PermissionValue[]
     PERMISSIONS.SALES_VIEW,
     PERMISSIONS.REPORTS_VIEW,
     PERMISSIONS.REPORTS_MANAGE,
+    PERMISSIONS.PARAMETROS_FINANCEIROS_VER,
   ],
   DIRETOR: [
     PERMISSIONS.DASHBOARD_VIEW,
@@ -106,6 +111,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<DefaultRoleName, PermissionValue[]
     PERMISSIONS.SALES_VIEW,
     PERMISSIONS.REPORTS_VIEW,
     PERMISSIONS.REPORTS_MANAGE,
+    PERMISSIONS.PARAMETROS_FINANCEIROS_VER,
   ],
   GERENTE: [
     PERMISSIONS.DASHBOARD_VIEW,
@@ -132,6 +138,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<DefaultRoleName, PermissionValue[]
     PERMISSIONS.SALES_MANAGE,
     PERMISSIONS.REPORTS_VIEW,
     PERMISSIONS.REPORTS_MANAGE,
+    PERMISSIONS.PARAMETROS_FINANCEIROS_VER,
   ],
   JURIDICO: [
     PERMISSIONS.DASHBOARD_VIEW,
@@ -170,6 +177,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<DefaultRoleName, PermissionValue[]
     PERMISSIONS.SALES_VIEW,
     PERMISSIONS.REPORTS_VIEW,
     PERMISSIONS.REPORTS_MANAGE,
+    PERMISSIONS.PARAMETROS_FINANCEIROS_VER,
   ],
   // Escopado por linha no service (PropertiesService/SalesService) via
   // User.brokerId: só enxerga/edita imóveis e vendas atribuídos a ele ou

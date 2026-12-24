@@ -17,3 +17,4 @@ export * from "./reports";
 export * from "./print-theme";
 export * from "./dashboard";
 export * from "./statement";
+export * from "./financial-params";

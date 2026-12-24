@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { PropertyStatementDto, StatementStatusFilter } from "@leilao-erp/types";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import { FinancialParamsService } from "../financial-params/financial-params.service";
 import { FinanceService } from "./finance.service";
 import { buildStatement, type StatementTransaction } from "./property-statement";
 
@@ -14,6 +15,7 @@ export class PropertyStatementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly financeService: FinanceService,
+    private readonly financialParams: FinancialParamsService,
   ) {}
 
   async getStatement(
@@ -35,10 +37,11 @@ export class PropertyStatementService {
     });
     if (!property) throw new NotFoundException("Imóvel não encontrado");
 
-    const [transactions, fluxoMensal, orcamento] = await Promise.all([
+    const [transactions, fluxoMensal, orcamento, percentualCaixa] = await Promise.all([
       this.financeService.listTransactionsByProperty(companyId, propertyId, {}),
       this.financeService.getCashflow(companyId, propertyId),
       this.prisma.renovationTask.aggregate({ where: { propertyId }, _sum: { valorPrevisto: true } }),
+      this.financialParams.getPercentualCaixa(companyId),
     ]);
 
     return buildStatement({
@@ -56,6 +59,7 @@ export class PropertyStatementService {
       fluxoMensal,
       statusFilter,
       now,
+      percentualCaixa,
     });
   }
 }

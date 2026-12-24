@@ -7,6 +7,7 @@ import {
   HardHat,
   LayoutDashboard,
   Shield,
+  Landmark,
   Home,
   Users,
   Wallet,
@@ -44,6 +45,7 @@ const navGroups = [
     items: [
       { href: "/settings/users", label: "Usuários", icon: Users, permission: PERMISSIONS.USERS_VIEW },
       { href: "/settings/roles", label: "Papéis & Permissões", icon: Shield, permission: PERMISSIONS.ROLES_VIEW },
+      { href: "/settings/financial-parameters", label: "Parâmetros financeiros", icon: Landmark, permission: PERMISSIONS.PARAMETROS_FINANCEIROS_VER },
     ],
   },
 ] as const;

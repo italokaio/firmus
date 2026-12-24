@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import {
+  DEFAULT_PERCENTUAL_FINANCIADO_CAIXA,
   type CashFlowMonthDto,
   type PostAcquisitionStage,
   type PropertyStatementDto,
@@ -13,7 +14,7 @@ import {
   type TransactionOrigemTipo,
   type TransactionStatus,
 } from "@leilao-erp/types";
-import { marginPercent, projectedResult, roiPercent } from "../dashboard/portfolio-metrics";
+import { guaranteedResult, marginPercent, projectedResult, roiPercent, splitAvaliacao } from "../dashboard/portfolio-metrics";
 import { isReimbursementCategory, normalizeCategoryName, sumByOrigin } from "./transaction-rules";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -158,8 +159,11 @@ export function buildStatement(input: {
   fluxoMensal: CashFlowMonthDto[];
   statusFilter: StatementStatusFilter;
   now: Date;
+  /** % da avaliação financiado pela Caixa (padrão 80). */
+  percentualCaixa?: Prisma.Decimal | string | number;
 }): PropertyStatementDto {
   const { property, now, statusFilter } = input;
+  const percentualCaixa = dec(input.percentualCaixa ?? DEFAULT_PERCENTUAL_FINANCIADO_CAIXA);
   const mode = statementMode(property);
   const reformaOrcado = dec(input.reformaOrcado);
 
@@ -179,6 +183,11 @@ export function buildStatement(input: {
   const resultadoProjetado = avaliacao ? projectedResult(avaliacao, capitalInvestido, custosAteVenda) : null;
   const margem = resultadoProjetado && avaliacao ? marginPercent(resultadoProjetado, avaliacao) : null;
   const roi = resultadoProjetado ? roiPercent(resultadoProjetado, capitalInvestido.plus(custosAteVenda)) : null;
+  // Garantido só para imóvel adquirido (G6/G8): vendido, cancelado ou em análise não recebe.
+  const split = avaliacao && mode === "ADQUIRIDO" ? splitAvaliacao(avaliacao, percentualCaixa) : null;
+  const resultadoGarantido = split ? guaranteedResult(split.parteCaixa, capitalInvestido, custosAteVenda) : null;
+  const margemGarantida = resultadoGarantido && avaliacao ? marginPercent(resultadoGarantido, avaliacao) : null;
+  const roiGarantido = resultadoGarantido ? roiPercent(resultadoGarantido, capitalInvestido.plus(custosAteVenda)) : null;
   const margemRealizada = receitas.greaterThan(0) ? resultadoRealizado.dividedBy(receitas).times(100) : null;
 
   const cards: StatementCardsDto = {
@@ -193,6 +202,12 @@ export function buildStatement(input: {
     reembolsos: money(reembolsos),
     resultadoRealizado: money(resultadoRealizado),
     margemRealizadaPercentual: margemRealizada ? margemRealizada.toFixed(4) : null,
+    percentualFinanciadoCaixa: percentualCaixa.toFixed(2),
+    parteCaixa: split ? money(split.parteCaixa) : null,
+    parteCliente: split ? money(split.parteCliente) : null,
+    resultadoGarantido: resultadoGarantido ? money(resultadoGarantido) : null,
+    margemGarantidaPercentual: margemGarantida ? margemGarantida.toFixed(4) : null,
+    roiGarantidoPercentual: roiGarantido ? roiGarantido.toFixed(4) : null,
   };
 
   // Composição do custo: despesas realizadas por categoria, com % sobre o total.

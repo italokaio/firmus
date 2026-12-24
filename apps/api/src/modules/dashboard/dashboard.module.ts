@@ -1,10 +1,11 @@
 import { Module } from "@nestjs/common";
 import { FinanceModule } from "../finance/finance.module";
+import { FinancialParamsModule } from "../financial-params/financial-params.module";
 import { DashboardController } from "./dashboard.controller";
 import { DashboardService } from "./dashboard.service";
 
 @Module({
-  imports: [FinanceModule],
+  imports: [FinanceModule, FinancialParamsModule],
   controllers: [DashboardController],
   providers: [DashboardService],
   exports: [DashboardService],

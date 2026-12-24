@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import {
+  DEFAULT_PERCENTUAL_FINANCIADO_CAIXA,
   FUNNEL_STEPS,
   FUNNEL_STEP_LABELS,
   type FunnelStepDto,
@@ -82,6 +83,28 @@ export function projectedResult(
   return avaliacao.minus(custoIncorrido).minus(custosAteVenda);
 }
 
+/**
+ * Parte Caixa = avaliação × % financiado (G2), arredondada em centavos para que
+ * parte Caixa + parte cliente seja sempre exatamente a avaliação.
+ * Parte cliente = avaliação − parte Caixa (G3).
+ */
+export function splitAvaliacao(
+  avaliacao: Prisma.Decimal,
+  percentualCaixa: Prisma.Decimal | string | number,
+): { parteCaixa: Prisma.Decimal; parteCliente: Prisma.Decimal } {
+  const parteCaixa = avaliacao.times(dec(percentualCaixa)).dividedBy(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  return { parteCaixa, parteCliente: avaliacao.minus(parteCaixa) };
+}
+
+/** Resultado garantido = parte Caixa − custo incorrido − custos até a venda (G4). */
+export function guaranteedResult(
+  parteCaixa: Prisma.Decimal,
+  custoIncorrido: Prisma.Decimal,
+  custosAteVenda: Prisma.Decimal,
+): Prisma.Decimal {
+  return parteCaixa.minus(custoIncorrido).minus(custosAteVenda);
+}
+
 export function currentMonth(now: Date): string {
   return now.toISOString().slice(0, 7);
 }
@@ -106,9 +129,10 @@ export function computePortfolio(
   properties: MetricProperty[],
   transactions: MetricTransaction[],
   extras: PortfolioExtras,
-  options: { month?: string; now: Date },
+  options: { month?: string; now: Date; /** % financiado pela Caixa (padrão 80). */ percentualCaixa?: Prisma.Decimal | string | number },
 ): PortfolioDashboardDto {
   const { now } = options;
+  const percentualCaixa = dec(options.percentualCaixa ?? DEFAULT_PERCENTUAL_FINANCIADO_CAIXA);
   const month = options.month ?? currentMonth(now);
 
   // Lançamentos CANCELADO não entram em nenhuma soma (Fase 2).
@@ -183,6 +207,13 @@ export function computePortfolio(
   const resultadoProjetado = projectedResult(avaliacao, custoIncorrido, custosAteVenda);
   const margem = marginPercent(resultadoProjetado, avaliacao);
   const roi = roiPercent(resultadoProjetado, custoIncorrido.plus(custosAteVenda));
+  // Garantido: soma das partes por imóvel (cada uma já em centavos), então fecha com a tabela.
+  const splits = naProjecao.map((p) => splitAvaliacao(dec(p.avaliacao!), percentualCaixa));
+  const parteCaixa = splits.reduce((sum, s) => sum.plus(s.parteCaixa), ZERO);
+  const parteCliente = splits.reduce((sum, s) => sum.plus(s.parteCliente), ZERO);
+  const resultadoGarantido = guaranteedResult(parteCaixa, custoIncorrido, custosAteVenda);
+  const margemGarantida = marginPercent(resultadoGarantido, avaliacao);
+  const roiGarantido = roiPercent(resultadoGarantido, custoIncorrido.plus(custosAteVenda));
 
   // ---------- Caixa (empresa inteira, todas as contas) ----------
   const { start, end } = monthBounds(month);
@@ -222,6 +253,8 @@ export function computePortfolio(
       const withAval = hasAvaliacao(property);
       const aval = withAval ? dec(property.avaliacao!) : null;
       const resultado = aval ? projectedResult(aval, t.despesaRealizada, t.despesaPrevista) : null;
+      const split = aval ? splitAvaliacao(aval, percentualCaixa) : null;
+      const garantido = split ? guaranteedResult(split.parteCaixa, t.despesaRealizada, t.despesaPrevista) : null;
       return {
         id: property.id,
         origem: property.origem,
@@ -235,6 +268,10 @@ export function computePortfolio(
         avaliacao: aval ? money(aval) : null,
         resultadoProjetado: resultado ? money(resultado) : null,
         margemPercentual: resultado && aval ? marginPercent(resultado, aval)?.toFixed(4) ?? null : null,
+        parteCaixa: split ? money(split.parteCaixa) : null,
+        parteCliente: split ? money(split.parteCliente) : null,
+        resultadoGarantido: garantido ? money(garantido) : null,
+        margemGarantidaPercentual: garantido && aval ? marginPercent(garantido, aval)?.toFixed(4) ?? null : null,
         semAvaliacao: !withAval,
       };
     })
@@ -281,6 +318,12 @@ export function computePortfolio(
       roiPercentual: roi ? roi.toFixed(4) : null,
       imoveisNaProjecao: naProjecao.length,
       imoveisSemAvaliacao: adquiridos.length - naProjecao.length,
+      percentualFinanciadoCaixa: percentualCaixa.toFixed(2),
+      parteCaixa: money(parteCaixa),
+      parteCliente: money(parteCliente),
+      resultadoGarantido: money(resultadoGarantido),
+      margemGarantidaPercentual: margemGarantida ? margemGarantida.toFixed(4) : null,
+      roiGarantidoPercentual: roiGarantido ? roiGarantido.toFixed(4) : null,
     },
     caixa: {
       saldoConsolidado: extras.saldoConsolidado,

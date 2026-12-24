@@ -48,6 +48,18 @@ export interface StatementCardsDto {
   resultadoRealizado: string;
   /** Resultado realizado ÷ receitas realizadas; nulo sem receita. */
   margemRealizadaPercentual: string | null;
+  /** Percentual da avaliação financiado pela Caixa usado nos cálculos abaixo (parâmetro da empresa). */
+  percentualFinanciadoCaixa: string;
+  /** Avaliação × % financiado. Nulo sem avaliação ou quando o imóvel não é "adquirido" (vendido/cancelado/outro). */
+  parteCaixa: string | null;
+  /** Avaliação − parte Caixa. */
+  parteCliente: string | null;
+  /** Parte Caixa − custo incorrido − custos até a venda. */
+  resultadoGarantido: string | null;
+  /** Resultado garantido ÷ avaliação. */
+  margemGarantidaPercentual: string | null;
+  /** Resultado garantido ÷ (custo incorrido + custos até a venda). */
+  roiGarantidoPercentual: string | null;
 }
 
 export interface StatementCategoryLineDto {

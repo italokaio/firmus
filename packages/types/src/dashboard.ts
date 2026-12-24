@@ -62,6 +62,10 @@ export interface PortfolioAcquiredRowDto {
   avaliacao: string | null;
   resultadoProjetado: string | null;
   margemPercentual: string | null;
+  parteCaixa: string | null;
+  parteCliente: string | null;
+  resultadoGarantido: string | null;
+  margemGarantidaPercentual: string | null;
   semAvaliacao: boolean;
 }
 
@@ -104,6 +108,14 @@ export interface PortfolioDashboardDto {
     roiPercentual: string | null;
     imoveisNaProjecao: number;
     imoveisSemAvaliacao: number;
+    /** Percentual da avaliação financiado pela Caixa usado nos campos de garantido. */
+    percentualFinanciadoCaixa: string;
+    parteCaixa: string;
+    parteCliente: string;
+    /** Parte Caixa − custo incorrido − custos até a venda (mesma base do projetado). */
+    resultadoGarantido: string;
+    margemGarantidaPercentual: string | null;
+    roiGarantidoPercentual: string | null;
   };
   caixa: {
     saldoConsolidado: string;

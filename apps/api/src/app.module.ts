@@ -21,6 +21,7 @@ import { FinanceModule } from "./modules/finance/finance.module";
 import { SimulatorModule } from "./modules/simulator/simulator.module";
 import { InvestorsModule } from "./modules/investors/investors.module";
 import { SalesModule } from "./modules/sales/sales.module";
+import { FinancialParamsModule } from "./modules/financial-params/financial-params.module";
 import { ReportsModule } from "./modules/reports/reports.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
@@ -49,6 +50,7 @@ import { RequestContextInterceptor } from "./common/interceptors/request-context
     InvestorsModule,
     SalesModule,
     ReportsModule,
+    FinancialParamsModule,
     DashboardModule,
   ],
   providers: [

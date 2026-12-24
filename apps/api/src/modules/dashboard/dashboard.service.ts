@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { PortfolioDashboardDto } from "@leilao-erp/types";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { FinanceService } from "../finance/finance.service";
+import { FinancialParamsService } from "../financial-params/financial-params.service";
 import { buildAlerts, computePortfolio, type MetricProperty, type MetricTransaction } from "./portfolio-metrics";
 
 @Injectable()
@@ -10,6 +11,7 @@ export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly financeService: FinanceService,
+    private readonly financialParams: FinancialParamsService,
   ) {}
 
   /**
@@ -18,7 +20,7 @@ export class DashboardService {
    * aqui só se buscam os dados.
    */
   async getPortfolio(companyId: string, month?: string, now = new Date()): Promise<PortfolioDashboardDto> {
-    const [properties, transactions, summary, aportes, legalCases, legalEvents, tasks, receivables] =
+    const [properties, transactions, summary, aportes, legalCases, legalEvents, tasks, receivables, percentualCaixa] =
       await Promise.all([
         this.prisma.property.findMany({
           where: { companyId },
@@ -74,6 +76,7 @@ export class DashboardService {
           where: { status: "PENDENTE", sale: { property: { companyId } } },
           select: { dataVencimento: true, sale: { select: { propertyId: true } } },
         }),
+        this.financialParams.getPercentualCaixa(companyId),
       ]);
 
     const metricProperties: MetricProperty[] = properties.map((p) => ({
@@ -105,7 +108,7 @@ export class DashboardService {
         saldoConsolidado: summary.saldoConsolidado,
         aportesRegistrados: (aportes._sum.valorAporte ?? new Prisma.Decimal(0)).toFixed(2),
       },
-      { month, now },
+      { month, now, percentualCaixa },
     );
 
     const adquiridos = metricProperties.filter((p) => p.status === "ADQUIRIDA");

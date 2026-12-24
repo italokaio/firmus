@@ -47,6 +47,7 @@ model Company {
   investors         Investor[]
   brokers           Broker[]
   reports           Report[]
+  settings          CompanySetting?
 
   @@map("companies")
 }
@@ -94,6 +95,19 @@ model User {
   @@unique([companyId, email])
   @@index([companyId])
   @@map("users")
+}
+
+/// Parâmetros globais da empresa (uma linha por empresa). Sem linha, valem os padrões do sistema.
+/// Cada alteração é registrada em audit_logs (entityType "FinancialParameter").
+model CompanySetting {
+  companyId                 String   @id
+  /// % da avaliação Caixa financiado pela Caixa (padrão 80).
+  percentualFinanciadoCaixa Decimal  @default(80) @db.Decimal(5, 2)
+  updatedAt                 DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_settings")
 }
 
 /// Papel configurável por empresa (Administrador, Sócio, Diretor, ...).
