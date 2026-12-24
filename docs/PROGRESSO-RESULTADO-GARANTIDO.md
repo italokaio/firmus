@@ -4,8 +4,8 @@
 
 | Fase | Entrega | Status |
 |---|---|---|
-| 1 | Parâmetro e cálculo no backend | **Implementada e commitada — aguardando OK final** (migração NÃO aplicada em produção) |
-| 2 | Aba Financeiro do imóvel | **Implementada e commitada — aguardando OK final** (NÃO publicada) |
+| 1 | Parâmetro e cálculo no backend | **Publicada em 23/12/2026** |
+| 2 | Aba Financeiro do imóvel | **Publicada em 23/12/2026** (aguardando conferência visual do usuário) |
 | 3 | Dashboard (garantido + filtro de imóveis) | Não iniciada |
 | 4 | Relatórios | Não iniciada |
 
@@ -38,3 +38,6 @@
 - `property-statement.tsx`: 6 cards para adquirido (Resultado garantido destacado; projetado com "com os X% do cliente", X = 100 − % vigente). Vendido, cancelado e em análise não mudaram.
 - Corrigido erro de lint da tela da Fase 1 (rascunho em vez de setState em efeito).
 - Só frontend; typecheck, lint e `check:theme` limpos. Não foi aberto no navegador.
+
+## Publicação das Fases 1 e 2 (23/12/2026)
+Backup `C:\dev\backups-firmus\firmus-prod-20261223-pre-garantido.dump` (pg_dump 18, 40 tabelas); `prisma migrate deploy` aplicou `20261223120000_add_company_settings_parametros_financeiros` (18 migrações; 84 lançamentos e 11 imóveis intactos; 4 vínculos de permissão ao ADMINISTRADOR); push `041476e`; API (Railway) SUCCESS com 35 permissões sincronizadas. O usuário optou por não testar localmente.
