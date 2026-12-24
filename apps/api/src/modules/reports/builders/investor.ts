@@ -4,6 +4,7 @@ import { POST_ACQUISITION_STAGE_LABELS, PROSPECT_STATUS_LABELS, type PropertySta
 import type { CellInput, ReportContent, ReportSection } from "../report-content.types";
 import { formatDateBR } from "../report-format";
 import type { ReportContext } from "./context";
+import { guaranteedFootnote } from "./guaranteed";
 import { periodBounds, periodText, statusLabel, statusTone } from "./helpers";
 
 const ZERO = new Prisma.Decimal(0);
@@ -93,9 +94,10 @@ export async function buildInvestorContent(
   const distributionRows: CellInput[][] = [];
   let anyParticipation = false;
   let anyProperty = false;
+  let percentualVigente: string | undefined;
   for (const bucket of [...buckets.values()].sort((a, b) => a.origem.localeCompare(b.origem, "pt-BR"))) {
     if (!bucket.propertyId) {
-      propertyRows.push([bucket.origem, "—", Number(bucket.pago), null, "—", null, null, "—"]);
+      propertyRows.push([bucket.origem, "—", Number(bucket.pago), null, "—", "—", null, null, "—"]);
       continue;
     }
     anyProperty = true;
@@ -107,6 +109,7 @@ export async function buildInvestorContent(
       }),
     ]);
     const custoTotal = Number(statement.cards.capitalInvestido);
+    percentualVigente ??= statement.cards.percentualFinanciadoCaixa;
     const result = propertyResult(statement);
     const percentual = participation ? Number(participation.percentual) : null;
     if (participation) anyParticipation = true;
@@ -123,6 +126,10 @@ export async function buildInvestorContent(
         : PROSPECT_STATUS_LABELS[statement.header.status],
       Number(bucket.pago),
       custoTotal > 0 ? (Number(bucket.pago) / custoTotal) * 100 : null,
+      // Garantido do IMÓVEL (não é dividido entre investidores: não há regra de rateio definida).
+      statement.cards.resultadoGarantido === null
+        ? "—"
+        : { value: Number(statement.cards.resultadoGarantido), tone: Number(statement.cards.resultadoGarantido) < 0 ? ("negative" as const) : undefined },
       result ? result.base : "—",
       result ? { value: result.value, tone: result.value < 0 ? ("negative" as const) : undefined } : null,
       percentual,
@@ -166,13 +173,14 @@ export async function buildInvestorContent(
         { label: "Etapa", weight: 1.7 },
         { label: "Pago pelo investidor", format: "currency", weight: 1.5 },
         { label: "% do custo", format: "percent", weight: 0.9 },
+        { label: "Garantido (imóvel)", format: "currency", weight: 1.5 },
         { label: "Base", weight: 1.1 },
         { label: "Resultado do imóvel", format: "currency", weight: 1.5 },
         { label: "Participação", format: "percent", weight: 1 },
         { label: "Resultado atribuível (bruto)", format: "currency", weight: 2 },
       ],
       rows: propertyRows,
-      footer: ["Total", null, Number(totalPago), null, null, null, null, null],
+      footer: ["Total", null, Number(totalPago), null, null, null, null, null, null],
     },
   ];
 
@@ -244,6 +252,7 @@ export async function buildInvestorContent(
       generatedBy: ctx.generatedBy,
       orientation: "landscape",
       sections,
+      footnote: percentualVigente ? guaranteedFootnote(percentualVigente) : undefined,
     },
   };
 }

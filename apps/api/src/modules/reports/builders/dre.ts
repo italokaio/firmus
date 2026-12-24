@@ -9,6 +9,7 @@ import type { CellInput, ReportContent, ReportSection, TableSection } from "../r
 import { formatBRL, formatDateBR, formatPercentBR } from "../report-format";
 import type { ReportContext } from "./context";
 import { monthLabel, statusLabel, statusTone } from "./helpers";
+import { guaranteedFootnote, statementGuaranteedSections } from "./guaranteed";
 import { statementCards } from "./statement-cards";
 import { transactionsTable } from "./transactions-table";
 
@@ -124,6 +125,7 @@ export async function buildDreContent(ctx: ReportContext, propertyId: string): P
   }
 
   sections.push(statementCards(statement));
+  sections.push(...statementGuaranteedSections(statement));
 
   sections.push({
     kind: "distribution",
@@ -212,5 +214,6 @@ export async function buildDreContent(ctx: ReportContext, propertyId: string): P
     generatedAt: ctx.generatedAt,
     generatedBy: ctx.generatedBy,
     sections,
+    footnote: statement.mode === "ADQUIRIDO" ? guaranteedFootnote(statement.cards.percentualFinanciadoCaixa) : undefined,
   };
 }

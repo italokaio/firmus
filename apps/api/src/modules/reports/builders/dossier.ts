@@ -11,6 +11,7 @@ import {
 import type { ReportContent, ReportSection } from "../report-content.types";
 import { formatDateBR } from "../report-format";
 import type { ReportContext } from "./context";
+import { guaranteedFootnote } from "./guaranteed";
 import { statementCards } from "./statement-cards";
 
 /** Aceita Decimal, string ou número vindos dos serviços. */
@@ -126,5 +127,6 @@ export async function buildDossierContent(ctx: ReportContext, propertyId: string
     generatedAt: ctx.generatedAt,
     generatedBy: ctx.generatedBy,
     sections,
+    footnote: statement.mode === "ADQUIRIDO" ? guaranteedFootnote(statement.cards.percentualFinanciadoCaixa) : undefined,
   };
 }

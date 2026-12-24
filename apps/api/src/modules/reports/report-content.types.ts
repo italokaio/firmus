@@ -116,6 +116,8 @@ export interface ReportContent {
   generatedBy: string;
   orientation?: "portrait" | "landscape";
   sections: ReportSection[];
+  /** Nota no fim do relatório (última página do PDF; fim da primeira aba do Excel). */
+  footnote?: string;
 }
 
 export function cellOf(input: CellInput): ReportCell {

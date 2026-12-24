@@ -188,6 +188,11 @@ export async function renderReportExcel(content: ReportContent): Promise<Buffer>
       }
     }
 
+    if (content.footnote && !flat && name === bySheet.keys().next().value) {
+      sheet.getCell(row, 1).value = content.footnote;
+      sheet.getCell(row, 1).font = { italic: true, color: { argb: argb(T.textMuted) } };
+    }
+
     widths.forEach((width, col) => {
       if (col > 0) sheet.getColumn(col).width = Math.min(width, 60);
     });

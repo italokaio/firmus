@@ -101,7 +101,17 @@ class PdfBuilder {
       if (section.pdf === false) continue;
       this.drawSection(section);
     }
+    this.drawFootnote();
     this.drawFooters();
+  }
+
+  private drawFootnote(): void {
+    const { doc, content } = this;
+    if (!content.footnote) return;
+    const height = this.textHeight(content.footnote, this.contentW, F.regular, BODY);
+    this.ensureSpace(height + GAP);
+    doc.font(F.regular).fontSize(BODY).fillColor(T.textMuted).text(content.footnote, MARGIN_X, this.y + 4, { width: this.contentW });
+    this.y += height + GAP;
   }
 
   // ---------- página ----------

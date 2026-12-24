@@ -7,6 +7,7 @@ import {
 import type { ReportContent, ReportSection } from "../report-content.types";
 import { formatBRL, formatPercentBR } from "../report-format";
 import type { ReportContext } from "./context";
+import { guaranteedFootnote, portfolioGuaranteedSections, shortPercent } from "./guaranteed";
 import { monthName } from "./helpers";
 
 const pct = (value: string | null) => (value === null ? "—" : formatPercentBR(Number(value)));
@@ -25,8 +26,20 @@ export async function buildPortfolioContent(
     }),
   ]);
   const { carteira, caixa, counts } = data;
+  const filtered = ids !== undefined;
+  const selecionados = properties.map((p) => p.origem).sort((a, b) => a.localeCompare(b, "pt-BR"));
 
   const sections: ReportSection[] = [
+    ...(filtered
+      ? [
+          {
+            kind: "callout" as const,
+            tone: "info" as const,
+            title: `Relatório filtrado: ${selecionados.length} ${selecionados.length === 1 ? "imóvel incluído" : "imóveis incluídos"}`,
+            text: `${selecionados.join(" · ")}. Os números abaixo consideram só esses imóveis; o caixa soma apenas as contas deles.`,
+          },
+        ]
+      : []),
     {
       kind: "cards",
       cards: [
@@ -47,11 +60,17 @@ export async function buildPortfolioContent(
               : `${carteira.imoveisNaProjecao} imóvel(is)`,
         },
         {
+          label: "Resultado garantido",
+          value: Number(carteira.resultadoGarantido),
+          format: "currency",
+          highlight: true,
+          subtitle: `Margem ${pct(carteira.margemGarantidaPercentual)} · ROI ${pct(carteira.roiGarantidoPercentual)}`,
+        },
+        {
           label: "Resultado projetado",
           value: Number(carteira.resultadoProjetado),
           format: "currency",
-          highlight: true,
-          subtitle: `Margem ${pct(carteira.margemPercentual)} · ROI ${pct(carteira.roiPercentual)}`,
+          subtitle: `com os ${shortPercent(Math.round((100 - Number(carteira.percentualFinanciadoCaixa)) * 100) / 100)} do cliente · Margem ${pct(carteira.margemPercentual)} · ROI ${pct(carteira.roiPercentual)}`,
         },
       ],
     },
@@ -82,6 +101,7 @@ export async function buildPortfolioContent(
         { label: "Resultado projetado", value: Number(carteira.resultadoProjetado), total: true },
       ],
     },
+    ...portfolioGuaranteedSections(carteira),
     {
       kind: "kv",
       heading: "Projeção de resultado da carteira",
@@ -99,7 +119,7 @@ export async function buildPortfolioContent(
       kind: "kv",
       heading: `Caixa — ${monthName(data.month)}`,
       rows: [
-        { label: "Saldo consolidado (empresa inteira)", value: Number(caixa.saldoConsolidado), format: "currency", tone: Number(caixa.saldoConsolidado) < 0 ? "negative" : undefined },
+        { label: filtered ? "Saldo consolidado (imóveis selecionados)" : "Saldo consolidado (empresa inteira)", value: Number(caixa.saldoConsolidado), format: "currency", tone: Number(caixa.saldoConsolidado) < 0 ? "negative" : undefined },
         { label: "Receitas realizadas no mês", value: Number(caixa.receitasRealizadasMes), format: "currency" },
         { label: "Despesas realizadas no mês", value: Number(caixa.despesasRealizadasMes), format: "currency" },
         ...(Number(caixa.aportesRegistrados) > 0
@@ -128,6 +148,10 @@ export async function buildPortfolioContent(
         { label: "Dias em carteira", format: "integer", weight: 1 },
         { label: "Custo incorrido", format: "currency" },
         { label: "Avaliação Caixa", format: "currency" },
+        { label: "Parte Caixa", format: "currency" },
+        { label: "Parte cliente", format: "currency" },
+        { label: "Resultado garantido", format: "currency" },
+        { label: "Margem garantida", format: "percent", weight: 0.9 },
         { label: "Resultado projetado", format: "currency" },
         { label: "Margem", format: "percent", weight: 0.9 },
       ],
@@ -137,6 +161,10 @@ export async function buildPortfolioContent(
         row.diasEmCarteira,
         Number(row.custoIncorrido),
         row.semAvaliacao ? "Sem avaliação" : Number(row.avaliacao),
+        row.parteCaixa === null ? "—" : Number(row.parteCaixa),
+        row.parteCliente === null ? "—" : { value: Number(row.parteCliente), tone: "forecast" as const },
+        row.resultadoGarantido === null ? "—" : { value: Number(row.resultadoGarantido), tone: Number(row.resultadoGarantido) < 0 ? ("negative" as const) : undefined },
+        row.margemGarantidaPercentual === null ? null : Number(row.margemGarantidaPercentual),
         row.resultadoProjetado === null ? "—" : { value: Number(row.resultadoProjetado), tone: Number(row.resultadoProjetado) < 0 ? ("negative" as const) : undefined },
         row.margemPercentual === null ? null : Number(row.margemPercentual),
       ]),
@@ -208,9 +236,13 @@ export async function buildPortfolioContent(
   return {
     typeLabel: "Resumo do portfólio",
     title: "Portfólio de imóveis",
-    subtitle: `${monthName(data.month)} · ${counts.cadastrados} imóvel(is) cadastrado(s) · capital investido ${formatBRL(Number(carteira.capitalInvestido))}`,
+    subtitle: `${monthName(data.month)} · ${
+      filtered ? `Filtro: ${selecionados.length} ${selecionados.length === 1 ? "imóvel" : "imóveis"}` : `${counts.cadastrados} imóvel(is) cadastrado(s)`
+    } · capital investido ${formatBRL(Number(carteira.capitalInvestido))}`,
     generatedAt: ctx.generatedAt,
     generatedBy: ctx.generatedBy,
+    orientation: "landscape",
     sections,
+    footnote: guaranteedFootnote(carteira.percentualFinanciadoCaixa),
   };
 }

@@ -1,6 +1,7 @@
 import { type PropertyStatementDto } from "@leilao-erp/types";
 import type { CardsSection } from "../report-content.types";
 import { formatPercentBR } from "../report-format";
+import { shortPercent } from "./guaranteed";
 
 const num = (value: string) => Number(value);
 const pct = (value: string | null) => (value === null ? "—" : formatPercentBR(Number(value)));
@@ -71,11 +72,20 @@ export function statementCards(statement: PropertyStatementDto, options: { sheet
       { label: "Avaliação Caixa", ...avaliacao, subtitle: cards.avaliacao === null ? "Fora da projeção" : undefined },
       { label: "Custos até a venda", value: num(cards.custosAteVenda), format: "currency", subtitle: "Previstos", tone: "forecast" },
       {
+        label: "Resultado garantido",
+        value: cards.resultadoGarantido === null ? "—" : num(cards.resultadoGarantido),
+        format: cards.resultadoGarantido === null ? "text" : "currency",
+        highlight: true,
+        subtitle:
+          cards.resultadoGarantido === null
+            ? "Sem avaliação Caixa"
+            : `Margem ${pct(cards.margemGarantidaPercentual)} · ROI ${pct(cards.roiGarantidoPercentual)}`,
+      },
+      {
         label: "Resultado projetado",
         value: cards.resultadoProjetado === null ? "—" : num(cards.resultadoProjetado),
         format: cards.resultadoProjetado === null ? "text" : "currency",
-        highlight: true,
-        subtitle: `Margem ${pct(cards.margemPercentual)} · ROI ${pct(cards.roiPercentual)}`,
+        subtitle: `com os ${shortPercent(Math.round((100 - Number(cards.percentualFinanciadoCaixa)) * 100) / 100)} do cliente · Margem ${pct(cards.margemPercentual)} · ROI ${pct(cards.roiPercentual)}`,
       },
     ],
   };

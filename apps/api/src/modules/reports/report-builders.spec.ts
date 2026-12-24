@@ -3,7 +3,9 @@ import { Prisma } from "@prisma/client";
 import type { PropertyStatementDto } from "@leilao-erp/types";
 import { buildStatement, type StatementProperty, type StatementTransaction } from "../finance/property-statement";
 import type { ReportContext } from "./builders/context";
+import { computePortfolio } from "../dashboard/portfolio-metrics";
 import { buildDreContent } from "./builders/dre";
+import { buildPortfolioContent } from "./builders/portfolio";
 import { NO_SPLIT_RULE_TEXT, buildInvestorContent } from "./builders/investor";
 import { statementCards } from "./builders/statement-cards";
 import { buildStatementReportContent } from "./builders/statement-report";
@@ -115,17 +117,22 @@ const tables = (content: ReportContent) => content.sections.filter((s): s is Tab
 describe("statementCards — rótulos por momento do imóvel", () => {
   const labels = (dto: PropertyStatementDto) => statementCards(dto).cards.map((c) => c.label);
 
-  it("adquirido: custo de aquisição, capital investido, avaliação, custos até a venda e resultado projetado", () => {
+  it("adquirido: custo de aquisição, capital investido, avaliação, custos até a venda, resultado garantido (destaque) e projetado", () => {
     expect(labels(statementOf())).toEqual([
       "Custo de aquisição",
       "Capital investido",
       "Avaliação Caixa",
       "Custos até a venda",
+      "Resultado garantido",
       "Resultado projetado",
     ]);
     const cards = statementCards(statementOf()).cards;
     expect(cards[1]!.value).toBe(57260);
-    expect(cards[4]).toMatchObject({ value: 57740, highlight: true });
+    // avaliação 115.000 a 80% = 92.000 − 57.260 = 34.740 (garantido); projetado 57.740 = garantido + parte cliente 23.000
+    expect(cards[4]).toMatchObject({ value: 34740, highlight: true });
+    expect(cards[5]).toMatchObject({ value: 57740 });
+    expect(cards[5]!.highlight).toBeUndefined();
+    expect(cards[5]!.subtitle).toContain("com os 20% do cliente");
   });
 
   it("vendido mostra resultado realizado; cancelado mostra reembolsos e perda; nunca 'Lucro líquido'", () => {
@@ -142,6 +149,102 @@ describe("statementCards — rótulos por momento do imóvel", () => {
     const dto = statementOf({ ...ACQUIRED, avaliacao: null });
     const aval = statementCards(dto).cards.find((c) => c.label === "Avaliação Caixa")!;
     expect(aval.value).toBe("Sem avaliação");
+  });
+});
+
+describe("resultado garantido nos relatórios", () => {
+  const dreCtx = (statement: PropertyStatementDto) =>
+    makeCtx({
+      prisma: { property: { findFirst: jest.fn(async () => ({ origem: "Alvorada IV - F 201", endereco: "x", cidade: "y", estado: "GO" })) } },
+      statementService: { getStatement: jest.fn(async () => statement) },
+      financeService: { listTransactionsForExport: jest.fn(async () => F201_TX.map(exportRow)) },
+    });
+
+  it("DRE de imóvel adquirido: bloco Garantido x cliente, conta completa e nota com o percentual vigente", async () => {
+    const content = await buildDreContent(dreCtx(statementOf()), "p1");
+    const dist = content.sections.find((s) => s.kind === "distribution" && s.heading === "Garantido x depende do cliente");
+    expect(dist).toMatchObject({ items: [{ value: 92000, percent: 80 }, { value: 23000, percent: 20, tone: "forecast" }] });
+    const kv = content.sections.find((s) => s.kind === "kv" && s.heading === "Resultado garantido e projetado");
+    expect(kv).toMatchObject({ rows: expect.arrayContaining([expect.objectContaining({ label: "= Resultado garantido", value: 34740 }), expect.objectContaining({ label: "= Resultado projetado", value: 57740 })]) });
+    expect(content.footnote).toBe("Resultado garantido considera 80% da avaliação financiado pela Caixa.");
+  });
+
+  it("garantido negativo mostra o alerta; percentual alterado muda a nota", async () => {
+    const dto = buildStatement({
+      propertyId: "p1", property: ACQUIRED, transactions: F201_TX, reformaOrcado: "0", fluxoMensal: [], statusFilter: "TODOS", now: NOW, percentualCaixa: 40,
+    });
+    const content = await buildDreContent(dreCtx(dto), "p1");
+    expect(content.sections.some((s) => s.kind === "callout" && s.tone === "negative" && s.title.includes("só dá lucro se o cliente pagar"))).toBe(true);
+    expect(content.footnote).toBe("Resultado garantido considera 40% da avaliação financiado pela Caixa.");
+  });
+
+  it("sem avaliação convida a cadastrar; vendido não mostra garantido nem nota", async () => {
+    const semAval = await buildDreContent(dreCtx(statementOf({ ...ACQUIRED, avaliacao: null })), "p1");
+    expect(semAval.sections.some((s) => s.kind === "callout" && s.title.includes("Cadastre a avaliação Caixa"))).toBe(true);
+    const vendido = await buildDreContent(dreCtx(statementOf({ ...ACQUIRED, status: "VENDIDA" })), "p1");
+    expect(vendido.sections.some((s) => s.kind === "distribution" && s.heading === "Garantido x depende do cliente")).toBe(false);
+    expect(vendido.footnote).toBeUndefined();
+  });
+
+  it("Excel traz Parte Caixa, Parte cliente, garantido, margem e ROI garantidos e a nota no Resumo", async () => {
+    const content = await buildDreContent(dreCtx(statementOf()), "p1");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await renderReportExcel(content)) as never);
+    const resumo = workbook.getWorksheet("Resumo")!;
+    const text: string[] = [];
+    resumo.eachRow((row) => row.eachCell((cell) => text.push(String(cell.value ?? ""))));
+    for (const label of ["Parte Caixa", "(+) Parte cliente", "= Resultado garantido", "Margem garantida", "ROI garantido"]) {
+      expect(text.some((t) => t.startsWith(label))).toBe(true);
+    }
+    expect(text).toContain("Resultado garantido considera 80% da avaliação financiado pela Caixa.");
+  });
+});
+
+describe("buildPortfolioContent — resultado garantido e filtro", () => {
+  const PROPS = [
+    { id: "H02", origem: "Alvorada III - H 02", status: "ADQUIRIDA" as const, prioridade: "MEDIA" as const, avaliacao: "158000", etapa: null, dataAquisicao: null },
+    { id: "F201", origem: "Alvorada IV - F 201", status: "ADQUIRIDA" as const, prioridade: "MEDIA" as const, avaliacao: "115000", etapa: null, dataAquisicao: null },
+  ];
+  const TX = (propertyId: string, amount: string) => ({
+    propertyId, amount, status: "REALIZADO" as const, date: NOW, categoryType: "DESPESA" as const, origemTipo: null, investidorId: null, investidorName: null,
+  });
+  const EXTRAS = { saldoConsolidado: "0.00", aportesRegistrados: "0.00" };
+
+  function ctxFor(selected?: string[]) {
+    const props = selected ? PROPS.filter((p) => selected.includes(p.id)) : PROPS;
+    const dto = computePortfolio(props, props.map((p) => TX(p.id, p.id === "H02" ? "72608.69" : "57260")), EXTRAS, { now: NOW, percentualCaixa: 80 });
+    dto.filtro = { imoveisSelecionados: selected ? props.length : 0, imoveisDisponiveis: [] };
+    const getPortfolio = jest.fn(async () => dto);
+    const findMany = jest.fn(async () =>
+      props.map((p) => ({ origem: p.origem, cidade: "X", estado: "GO", status: "ADQUIRIDA", prioridade: "MEDIA", valorAvaliacao: new Prisma.Decimal(p.avaliacao) })),
+    );
+    return { ctx: makeCtx({ dashboardService: { getPortfolio }, prisma: { property: { findMany } } }), getPortfolio, findMany };
+  }
+
+  it("sem filtro: cards com garantido em destaque, tabela com as colunas novas, nota e sem caixa de filtro", async () => {
+    const { ctx, getPortfolio } = ctxFor();
+    const content = await buildPortfolioContent(ctx);
+    expect(getPortfolio).toHaveBeenCalledWith("company-1", undefined, NOW, undefined);
+    const cards = content.sections.find((s) => s.kind === "cards");
+    expect(cards).toMatchObject({ cards: expect.arrayContaining([expect.objectContaining({ label: "Resultado garantido", highlight: true })]) });
+    const table = tables(content).find((t) => t.heading === "Imóveis adquiridos")!;
+    expect(table.columns.map((c) => c.label)).toEqual(
+      expect.arrayContaining(["Parte Caixa", "Parte cliente", "Resultado garantido", "Margem garantida"]),
+    );
+    expect(content.footnote).toBe("Resultado garantido considera 80% da avaliação financiado pela Caixa.");
+    expect(content.sections.some((s) => s.kind === "callout" && s.title.startsWith("Relatório filtrado"))).toBe(false);
+    expect(content.orientation).toBe("landscape");
+  });
+
+  it("com filtro: leva os ids ao dashboard, lista os imóveis incluídos no subtítulo e numa caixa no topo", async () => {
+    const { ctx, getPortfolio, findMany } = ctxFor(["H02"]);
+    const content = await buildPortfolioContent(ctx, { propertyIds: ["H02"] });
+    expect(getPortfolio).toHaveBeenCalledWith("company-1", undefined, NOW, ["H02"]);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: "company-1", id: { in: ["H02"] } } }));
+    expect(content.subtitle).toContain("Filtro: 1 imóvel");
+    expect(content.sections[0]).toMatchObject({ kind: "callout", title: "Relatório filtrado: 1 imóvel incluído", text: expect.stringContaining("Alvorada III - H 02") });
+    const kv = content.sections.find((s) => s.kind === "kv" && s.heading.startsWith("Caixa"));
+    expect(kv).toMatchObject({ rows: expect.arrayContaining([expect.objectContaining({ label: "Saldo consolidado (imóveis selecionados)" })]) });
   });
 });
 
@@ -251,8 +354,9 @@ describe("buildInvestorContent", () => {
     const row = propertyTable(content).rows[0]!;
     expect(row[2]).toBe(57260); // pago pelo investidor
     expect(row[3]).toBeCloseTo(100, 5); // % do custo incorrido do imóvel
-    expect(row[4]).toBe("Projetado");
-    expect(row[7]).toBe(NO_SPLIT_RULE_TEXT);
+    expect(row[4]).toMatchObject({ value: 34740 }); // garantido do imóvel (não é dividido entre investidores)
+    expect(row[5]).toBe("Projetado");
+    expect(row[8]).toBe(NO_SPLIT_RULE_TEXT);
     expect(content.sections.some((s) => s.kind === "callout")).toBe(true);
     expect(content.orientation).toBe("landscape");
   });
@@ -276,8 +380,10 @@ describe("buildInvestorContent", () => {
     });
     const { content } = await buildInvestorContent(ctx, { investorId: "inv-1" });
     const row = propertyTable(content).rows[0]!;
-    expect(row[6]).toBe(40);
-    expect((row[7] as { value: number }).value).toBeCloseTo(23096, 2); // 57.740 × 40%
+    expect(row[7]).toBe(40);
+    expect((row[8] as { value: number }).value).toBeCloseTo(23096, 2); // 57.740 × 40% (atribuível segue o projetado, regra P5)
+    expect(row[4]).toMatchObject({ value: 34740 }); // o garantido continua o do imóvel inteiro, sem rateio
+    expect(content.footnote).toBe("Resultado garantido considera 80% da avaliação financiado pela Caixa.");
     expect(content.sections.some((s) => s.kind === "callout")).toBe(false);
     const distributions = tables(content).find((t) => t.heading === "Distribuições de lucro registradas")!;
     expect(distributions.rows[0]!.slice(5)).toEqual([17000, "Pago", new Date("2026-09-01T00:00:00.000Z")]);
